@@ -16,6 +16,7 @@
 #include <ccache/util/wincompat.hpp>
 
 #ifndef _WIN32
+#  include <fcntl.h>
 #  include <spawn.h>
 #endif
 
@@ -110,7 +111,8 @@ exec_to_string(const Args& args)
   posix_spawn_file_actions_t fa;
   CHECK_LIB_CALL(posix_spawn_file_actions_init, &fa);
   CHECK_LIB_CALL(posix_spawn_file_actions_addclose, &fa, pipefd[0]);
-  CHECK_LIB_CALL(posix_spawn_file_actions_addclose, &fa, 0);
+  CHECK_LIB_CALL(
+    posix_spawn_file_actions_addopen, &fa, 0, "/dev/null", O_RDONLY, 0);
   CHECK_LIB_CALL(posix_spawn_file_actions_adddup2, &fa, pipefd[1], 1);
   CHECK_LIB_CALL(posix_spawn_file_actions_adddup2, &fa, pipefd[1], 2);
 

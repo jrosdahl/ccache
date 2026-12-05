@@ -36,6 +36,15 @@ TEST_CASE("util::exec_to_string")
 #endif
   }
 
+#ifndef _WIN32
+  SUBCASE("stdin is open and empty")
+  {
+    auto result = exec_to_string({"cat"});
+    REQUIRE(result);
+    CHECK(result->empty());
+  }
+#endif
+
   SUBCASE("error")
   {
     auto result = exec_to_string({"doesnotexist"});
