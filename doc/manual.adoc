@@ -1602,7 +1602,9 @@ The compilation failed. No result stored in the cache.
 
 | Compiler check failed |
 A compiler check program specified by
-<<config_compiler_check,*compiler_check*>> (*CCACHE_COMPILERCHECK*) failed.
+<<config_compiler_check,*compiler_check*>> (*CCACHE_COMPILERCHECK*) failed, or
+ccache could not determine the target triple when generating a precompiled
+header with clang-cl or icx on Windows.
 
 | Compiler output file missing |
 One of the files expected to be produced by the compiler was missing after
