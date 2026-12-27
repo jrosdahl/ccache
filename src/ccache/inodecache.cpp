@@ -501,9 +501,9 @@ InodeCache::initialize()
 
 InodeCache::InodeCache(const Config& config, std::chrono::nanoseconds min_age)
   : m_config(config),
-    // CCACHE_DISABLE_INODE_CACHE_MIN_AGE is only for testing purposes; see
+    // CCACHE_DISABLE_CACHE_MIN_AGE is only for testing purposes; see
     // test/suites/inode_cache.bash.
-    m_min_age(getenv("CCACHE_DISABLE_INODE_CACHE_MIN_AGE") ? 0ns : min_age),
+    m_min_age(getenv("CCACHE_DISABLE_CACHE_MIN_AGE") ? 0ns : min_age),
     m_self_pid(getpid())
 {
 }

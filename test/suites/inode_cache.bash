@@ -23,7 +23,7 @@ SUITE_inode_cache_SETUP() {
     # Disable safety guard against race condition in InodeCache. This is OK
     # since files used in the tests have different sizes and thus will have
     # different cache keys even if ctime/mtime are not updated quickly enough.
-    export CCACHE_DISABLE_INODE_CACHE_MIN_AGE=1
+    export CCACHE_DISABLE_CACHE_MIN_AGE=1
 }
 
 SUITE_inode_cache() {
