@@ -123,8 +123,11 @@ win32_get_file_info(const std::string& path, BY_HANDLE_FILE_INFORMATION* info)
   return ret;
 }
 
+template<typename Info>
 bool
-win32_get_file_id_info(const std::string& path, FILE_ID_INFO* info)
+win32_get_file_info_ex(const std::string& path,
+                       FILE_INFO_BY_HANDLE_CLASS info_class,
+                       Info* info)
 {
   HANDLE handle =
     CreateFileA(path.c_str(),
@@ -138,7 +141,7 @@ win32_get_file_id_info(const std::string& path, FILE_ID_INFO* info)
     return false;
   }
   BOOL ret =
-    GetFileInformationByHandleEx(handle, FileIdInfo, info, sizeof(*info));
+    GetFileInformationByHandleEx(handle, info_class, info, sizeof(*info));
   CloseHandle(handle);
   return ret;
 }
@@ -278,6 +281,28 @@ TEST_CASE("Return values when file exists")
 
   REQUIRE(util::write_file("file", "1234567"));
 
+#ifdef _WIN32
+  {
+    HANDLE handle =
+      CreateFileA("file",
+                  FILE_WRITE_ATTRIBUTES,
+                  FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                  nullptr,
+                  OPEN_EXISTING,
+                  0,
+                  nullptr);
+    REQUIRE(handle != INVALID_HANDLE_VALUE);
+    DEFER(CloseHandle(handle));
+    SYSTEMTIME date = {};
+    date.wYear = 2000;
+    date.wMonth = 1;
+    date.wDay = 1;
+    FILETIME backdated_time = {};
+    REQUIRE(SystemTimeToFileTime(&date, &backdated_time));
+    REQUIRE(SetFileTime(handle, &backdated_time, nullptr, &backdated_time));
+  }
+#endif
+
   DirEntry de("file");
   CHECK(de);
   CHECK(de.exists());
@@ -292,7 +317,7 @@ TEST_CASE("Return values when file exists")
   BY_HANDLE_FILE_INFORMATION info = {};
   CHECK(win32_get_file_info("file", &info));
   FILE_ID_INFO id_info = {};
-  if (win32_get_file_id_info("file", &id_info)) {
+  if (win32_get_file_info_ex("file", FileIdInfo, &id_info)) {
     CHECK(de.device() == id_info.VolumeSerialNumber);
     CHECK(de.inode() == std::to_array(id_info.FileId.Identifier));
   } else {
@@ -308,13 +333,19 @@ TEST_CASE("Return values when file exists")
   CHECK(S_ISREG(de.mode()));
   CHECK((de.mode() & ~S_IFMT) == 0666);
 
-  struct timespec creation_time =
-    win32_filetime_to_timespec(info.ftCreationTime);
+  FILE_BASIC_INFO basic_info = {};
+  struct timespec change_time = {};
+  if (win32_get_file_info_ex("file", FileBasicInfo, &basic_info)
+      && basic_info.ChangeTime.QuadPart > 0) {
+    const FILETIME time{basic_info.ChangeTime.LowPart,
+                        static_cast<DWORD>(basic_info.ChangeTime.HighPart)};
+    change_time = win32_filetime_to_timespec(time);
+  }
   struct timespec last_write_time =
     win32_filetime_to_timespec(info.ftLastWriteTime);
 
-  CHECK(util::sec(de.ctime()) == creation_time.tv_sec);
-  CHECK(util::nsec_part(de.ctime()) == creation_time.tv_nsec);
+  CHECK(util::sec(de.ctime()) == change_time.tv_sec);
+  CHECK(util::nsec_part(de.ctime()) == change_time.tv_nsec);
   CHECK(util::sec(de.mtime()) == last_write_time.tv_sec);
   CHECK(util::nsec_part(de.mtime()) == last_write_time.tv_nsec);
 

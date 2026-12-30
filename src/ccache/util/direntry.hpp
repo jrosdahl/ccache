@@ -97,6 +97,7 @@ public:
   uid_t uid() const;
 #endif
   util::TimePoint atime() const;
+  // Metadata change time. Returns the epoch if unavailable.
   util::TimePoint ctime() const;
   util::TimePoint mtime() const;
   uint64_t size() const;

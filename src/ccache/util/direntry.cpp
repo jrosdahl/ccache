@@ -99,7 +99,6 @@ win32_file_information_to_stat(const BY_HANDLE_FILE_INFORMATION& file_info,
                 | file_info.nFileSizeLow;
   st->st_atim = win32_filetime_to_timespec(file_info.ftLastAccessTime);
   st->st_mtim = win32_filetime_to_timespec(file_info.ftLastWriteTime);
-  st->st_ctim = win32_filetime_to_timespec(file_info.ftCreationTime);
   st->st_file_attributes = file_info.dwFileAttributes;
   st->st_reparse_tag = reparse_info.ReparseTag;
 
@@ -177,6 +176,15 @@ win32_stat_impl(const char* path,
     BY_HANDLE_FILE_INFORMATION file_info = {};
     if (GetFileInformationByHandle(handle, &file_info)) {
       win32_file_information_to_stat(file_info, reparse_info, path, st);
+      FILE_BASIC_INFO basic_info = {};
+      if (GetFileInformationByHandleEx(
+            handle, FileBasicInfo, &basic_info, sizeof(basic_info))
+          && basic_info.ChangeTime.QuadPart > 0) {
+        const FILETIME change_time{
+          basic_info.ChangeTime.LowPart,
+          static_cast<DWORD>(basic_info.ChangeTime.HighPart)};
+        st->st_ctim = win32_filetime_to_timespec(change_time);
+      }
       FILE_ID_INFO id_info = {};
       if (GetFileInformationByHandleEx(
             handle, FileIdInfo, &id_info, sizeof(id_info))) {
