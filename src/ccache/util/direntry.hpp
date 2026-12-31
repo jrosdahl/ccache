@@ -62,7 +62,6 @@ public:
   DirEntry(const std::filesystem::path& path,
            LogOnError log_on_error = LogOnError::no);
 
-#ifndef _WIN32
   // Stat an open file descriptor.
   //
   // The underlying fstat(2) call will not be made by the constructor but
@@ -71,7 +70,6 @@ public:
   DirEntry(const std::filesystem::path& path,
            int fd,
            LogOnError log_on_error = LogOnError::no);
-#endif
 
   // Return true if the file could be lstat(2)-ed (i.e., the directory entry
   // exists without following symlinks), otherwise false.
@@ -118,9 +116,7 @@ public:
 
 private:
   std::filesystem::path m_path;
-#ifndef _WIN32
   int m_fd = -1;
-#endif
   LogOnError m_log_on_error = LogOnError::no;
   mutable stat_t m_stat;
   mutable int m_errno = -1;
@@ -138,7 +134,6 @@ inline DirEntry::DirEntry(const std::filesystem::path& path,
 {
 }
 
-#ifndef _WIN32
 inline DirEntry::DirEntry(const std::filesystem::path& path,
                           int fd,
                           LogOnError log_on_error)
@@ -147,7 +142,6 @@ inline DirEntry::DirEntry(const std::filesystem::path& path,
     m_log_on_error(log_on_error)
 {
 }
-#endif
 
 inline DirEntry::operator bool() const
 {

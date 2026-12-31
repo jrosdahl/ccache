@@ -126,40 +126,16 @@ win32_file_information_to_stat(const BY_HANDLE_FILE_INFORMATION& file_info,
   }
 }
 
+bool win32_stat_impl(const char* path,
+                     bool traverse_links,
+                     util::DirEntry::stat_t* st);
+
 bool
-win32_stat_impl(const char* path,
-                bool traverse_links,
-                util::DirEntry::stat_t* st)
+win32_stat_handle(HANDLE handle,
+                  const char* path,
+                  bool traverse_links,
+                  util::DirEntry::stat_t* st)
 {
-  *st = {};
-
-  DWORD access = FILE_READ_ATTRIBUTES;
-  DWORD share_mode = FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE;
-  DWORD flags = traverse_links
-                  ? FILE_FLAG_BACKUP_SEMANTICS
-                  : FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT;
-
-  HANDLE handle = CreateFileA(
-    path, access, share_mode, nullptr, OPEN_EXISTING, flags, nullptr);
-  if (handle == INVALID_HANDLE_VALUE
-      && GetLastError() == ERROR_INVALID_PARAMETER) {
-    // For some special paths (e.g. "CON") FILE_READ_ATTRIBUTES is insufficient.
-    access |= GENERIC_READ;
-    handle = CreateFileA(
-      path, access, share_mode, nullptr, OPEN_EXISTING, flags, nullptr);
-  }
-
-  if (handle == INVALID_HANDLE_VALUE) {
-    if (GetLastError() == ERROR_ACCESS_DENIED
-        && get_last_ntstatus() == STATUS_DELETE_PENDING) {
-      // Treat a 'pending delete' as a nonexistent file.
-      SetLastError(ERROR_FILE_NOT_FOUND);
-    }
-    return false;
-  }
-
-  DEFER(CloseHandle(handle));
-
   switch (GetFileType(handle)) {
   case FILE_TYPE_DISK: {
     FILE_ATTRIBUTE_TAG_INFO reparse_info = {};
@@ -215,6 +191,59 @@ win32_stat_impl(const char* path,
   }
 }
 
+bool
+win32_stat_impl(const char* path,
+                bool traverse_links,
+                util::DirEntry::stat_t* st)
+{
+  *st = {};
+
+  DWORD access = FILE_READ_ATTRIBUTES;
+  DWORD share_mode = FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE;
+  DWORD flags = traverse_links
+                  ? FILE_FLAG_BACKUP_SEMANTICS
+                  : FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT;
+
+  HANDLE handle = CreateFileA(
+    path, access, share_mode, nullptr, OPEN_EXISTING, flags, nullptr);
+  if (handle == INVALID_HANDLE_VALUE
+      && GetLastError() == ERROR_INVALID_PARAMETER) {
+    // For some special paths (e.g. "CON") FILE_READ_ATTRIBUTES is insufficient.
+    access |= GENERIC_READ;
+    handle = CreateFileA(
+      path, access, share_mode, nullptr, OPEN_EXISTING, flags, nullptr);
+  }
+
+  if (handle == INVALID_HANDLE_VALUE) {
+    if (GetLastError() == ERROR_ACCESS_DENIED
+        && get_last_ntstatus() == STATUS_DELETE_PENDING) {
+      // Treat a 'pending delete' as a nonexistent file.
+      SetLastError(ERROR_FILE_NOT_FOUND);
+    }
+    return false;
+  }
+
+  DEFER(CloseHandle(handle));
+
+  return win32_stat_handle(handle, path, traverse_links, st);
+}
+
+int
+fstat_func(const char* path, int fd, util::DirEntry::stat_t* st)
+{
+  *st = {};
+  const HANDLE handle = reinterpret_cast<HANDLE>(_get_osfhandle(fd));
+  if (handle == INVALID_HANDLE_VALUE) {
+    errno = EBADF;
+    return -1;
+  }
+  if (win32_stat_handle(handle, path, true, st)) {
+    return 0;
+  }
+  errno = winerror_to_errno(GetLastError());
+  return -1;
+}
+
 int
 lstat_func(const char* path, util::DirEntry::stat_t* st)
 {
@@ -266,15 +295,16 @@ DirEntry::do_stat() const
 
   int result = 0;
 
-#ifndef _WIN32
   if (m_fd != -1) {
+#ifdef _WIN32
+    result = fstat_func(util::PathString(m_path).c_str(), m_fd, &m_stat);
+#else
     result = fstat(m_fd, &m_stat);
+#endif
     if (result == 0) {
       m_exists = true;
     }
-  } else
-#endif
-  {
+  } else {
     util::PathString mpath(m_path);
     result = lstat_func(mpath.c_str(), &m_stat);
     if (result == 0) {
@@ -300,14 +330,10 @@ DirEntry::do_stat() const
   } else {
     m_errno = errno;
     if (m_log_on_error == LogOnError::yes) {
-#ifdef _WIN32
-      LOG("Failed to stat {}: {}", m_path, strerror(m_errno));
-#else
       LOG("Failed to {} {}: {}",
           m_fd == -1 ? "stat" : "fstat",
           m_path,
           strerror(m_errno));
-#endif
     }
   }
 

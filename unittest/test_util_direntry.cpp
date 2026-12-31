@@ -216,22 +216,29 @@ TEST_CASE("Construction for missing entry")
 #endif
 }
 
-#ifndef _WIN32
 TEST_CASE("Stat file descriptor")
 {
   TestContext test_context;
 
   REQUIRE(util::write_file("a", "123"));
+  REQUIRE(util::write_file("b", "1234"));
 
-  util::Fd fd(open("a", O_RDONLY));
+  util::Fd fd(open("a", O_RDONLY | O_BINARY));
+  REQUIRE(fd);
   DirEntry entry("a", *fd);
   CHECK(entry);
   CHECK(entry.exists());
   CHECK(!entry.is_symlink());
   CHECK(entry.size() == 3);
   CHECK(entry.path() == "a");
+  CHECK(entry.same_inode_as(DirEntry("a")));
+  CHECK(entry.ctime() == DirEntry("a").ctime());
+
+  DirEntry other_path("b", *fd);
+  CHECK(other_path.size() == 3);
+  CHECK(other_path.same_inode_as(entry));
+  CHECK(!other_path.same_inode_as(DirEntry("b")));
 }
-#endif
 
 TEST_CASE("Caching and refresh")
 {
