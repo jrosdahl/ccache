@@ -477,6 +477,26 @@ fi
     fi
 
     # -------------------------------------------------------------------------
+    TEST "Create the temporary directory early"
+
+    export CCACHE_TEMPDIR="$PWD/tmp"
+    CCACHE_DISABLE=1 $CCACHE_COMPILE -E test1.c >/dev/null
+    expect_missing "$CCACHE_TEMPDIR"
+
+    $CCACHE_COMPILE -E test1.c >/dev/null
+    expect_exists "$CCACHE_TEMPDIR"
+
+    # -------------------------------------------------------------------------
+    TEST "Fail if the temporary directory cannot be created"
+
+    touch file
+    if CCACHE_TEMPDIR="$PWD/file/tmp" $CCACHE_COMPILE -c test1.c 2>stderr; then
+        test_failed "Expected failure when creating the temporary directory"
+    fi
+    expect_contains stderr "Failed to create directory"
+    expect_missing test1.o
+
+    # -------------------------------------------------------------------------
     TEST "ccache:disable"
 
     echo '// ccache:disable' >>test1.c

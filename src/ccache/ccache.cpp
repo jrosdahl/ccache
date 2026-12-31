@@ -3151,6 +3151,8 @@ do_cache_compilation(Context& ctx)
   // be disabled.
   util::setenv("CCACHE_DISABLE", "1");
 
+  core::ensure_dir_exists(ctx.config.temporary_dir());
+
   TRY_ASSIGN(auto processed_args, process_args(ctx));
 
   // VS_UNICODE_OUTPUT prevents capturing stdout/stderr, as the output is sent

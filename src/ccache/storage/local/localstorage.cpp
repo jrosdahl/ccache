@@ -1549,7 +1549,6 @@ LocalStorage::clean_internal_tempdir()
   }
 
   LOG("Cleaning up {}", m_config.temporary_dir());
-  core::ensure_dir_exists(m_config.temporary_dir());
 
   auto remove_old = [now](const auto& de) {
     if (de.is_directory()) {
