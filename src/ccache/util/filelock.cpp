@@ -47,6 +47,18 @@ FileLock::operator=(FileLock&& other) noexcept
 bool
 FileLock::acquire() noexcept
 {
+  return acquire(true);
+}
+
+bool
+FileLock::try_acquire() noexcept
+{
+  return acquire(false);
+}
+
+bool
+FileLock::acquire(bool blocking) noexcept
+{
   if (m_fd == -1) {
     return false;
   }
@@ -57,10 +69,10 @@ FileLock::acquire() noexcept
     return false;
   }
   OVERLAPPED overlapped{};
+  const DWORD flags =
+    LOCKFILE_EXCLUSIVE_LOCK | (blocking ? 0 : LOCKFILE_FAIL_IMMEDIATELY);
   m_acquired =
-    LockFileEx(
-      handle, LOCKFILE_EXCLUSIVE_LOCK, 0, MAXDWORD, MAXDWORD, &overlapped)
-    != 0;
+    LockFileEx(handle, flags, 0, MAXDWORD, MAXDWORD, &overlapped) != 0;
 #else
   struct flock lock;
   memset(&lock, 0, sizeof(lock));
@@ -68,7 +80,7 @@ FileLock::acquire() noexcept
   lock.l_whence = SEEK_SET;
   int result;
   do {
-    result = fcntl(m_fd, F_SETLKW, &lock);
+    result = fcntl(m_fd, blocking ? F_SETLKW : F_SETLK, &lock);
   } while (result != 0 && errno == EINTR);
   m_acquired = result == 0;
 #endif

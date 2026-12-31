@@ -22,6 +22,9 @@ public:
   // Acquire lock, blocking. Returns true if acquired, otherwise false.
   [[nodiscard]] bool acquire() noexcept;
 
+  // Try once without blocking. Returns true if acquired.
+  [[nodiscard]] bool try_acquire() noexcept;
+
   // Release lock early. If not previously acquired, nothing happens.
   void release() noexcept;
 
@@ -29,6 +32,8 @@ public:
   bool acquired() const;
 
 private:
+  bool acquire(bool blocking) noexcept;
+
   int m_fd = -1;
   bool m_acquired = false;
 };
