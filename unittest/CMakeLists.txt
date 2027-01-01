@@ -5,6 +5,7 @@ set(
   test_ccache.cpp
   test_compiler_check.cpp
   test_compiler_clang.cpp
+  test_compiler_identification.cpp
   test_compiler_msvc.cpp
   test_compopt.cpp
   test_compression_types.cpp

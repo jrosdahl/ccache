@@ -1,4 +1,4 @@
-// Copyright (C) 2002-2025 Ccache contributors
+// Copyright (C) 2002-2027 Ccache contributors
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -36,8 +36,6 @@ ArgvParts split_argv(int argc, const char* const* argv);
 void find_compiler(Context& ctx,
                    const FindExecutableFunction& find_executable_function,
                    bool invoked_as_masquerade);
-
-CompilerType guess_compiler(const std::filesystem::path& path);
 
 bool looks_like_ccache_executable(const std::filesystem::path& path);
 

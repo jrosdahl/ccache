@@ -3,6 +3,7 @@ set(
   argumentfile.cpp
   check.cpp
   clang.cpp
+  identification.cpp
   msvc.cpp
 )
 
