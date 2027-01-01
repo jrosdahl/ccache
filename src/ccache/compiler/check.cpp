@@ -156,15 +156,7 @@ hash_compiler(const Context& ctx,
     hash.hash_delimiter("cc_content");
     hash_binary_file(ctx, hash, path);
   } else { // command string
-    const auto outputs =
-      get_compiler_check_output(ctx.config.compiler_check(), ctx.orig_args[0]);
-    if (!outputs) {
-      LOG("Error executing compiler check command: {}", outputs.error());
-      LOG("Failure running compiler check command: {}",
-          ctx.config.compiler_check());
-      return tl::unexpected(core::Statistic::compiler_check_failed);
-    }
-    for (const auto& output : *outputs) {
+    for (const auto& output : ctx.compiler_check_output) {
       hash.hash(output);
     }
   }

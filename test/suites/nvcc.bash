@@ -311,4 +311,40 @@ SUITE_nvcc_SETUP() {
 
 SUITE_nvcc() {
     nvcc_tests
+
+    if ! $HOST_OS_WINDOWS && ! $HOST_OS_CYGWIN; then
+        # ---------------------------------------------------------------------
+        TEST "Identify NVCC through a wrapper with a neutral name"
+
+        cat >cuda-compiler <<EOF
+#!/bin/sh
+exec "$REAL_NVCC" "\$@"
+EOF
+        chmod +x cuda-compiler
+        CCACHE_DEBUG=1 $CCACHE ./cuda-compiler -ccbin=$COMPILER_BIN -c --x c++ test_cpp.cu
+        expect_contains test_cpp.o.*.ccache-log "Compiler type: nvcc"
+        expect_contains test_cpp.o.*.ccache-log "Reported compiler version:"
+        expect_not_contains test_cpp.o.*.ccache-log " -E -ccbin=$COMPILER_BIN "
+        expect_stat cache_miss 1
+
+        rm test_cpp.o.*.ccache-log
+        CCACHE_DEBUG=1 $CCACHE ./cuda-compiler -ccbin=$COMPILER_BIN -c --x c++ test_cpp.cu
+        expect_contains test_cpp.o.*.ccache-log "Reusing cached compiler identification"
+        expect_stat preprocessed_cache_hit 1
+
+        # ---------------------------------------------------------------------
+        TEST "NVCC probes the host compiler selected in an options file"
+
+        echo "-ccbin=$COMPILER_BIN" >host.optf
+        CCACHE_DEBUG=1 $CCACHE "$REAL_NVCC" --ccache-skip -G -optf=host.optf -c --x c++ test_cpp.cu
+        expect_contains test_cpp.o.*.ccache-log " -E -ccbin=$COMPILER_BIN "
+        expect_stat cache_miss 1
+        expect_stat compiler_identification_failed 0
+
+        rm test_cpp.o.*.ccache-log
+        echo "--compiler-bindir=$COMPILER_BIN" >host.optf
+        CCACHE_DEBUG=1 $CCACHE "$REAL_NVCC" --options-file=host.optf -c --x c++ test_cpp.cu
+        expect_contains test_cpp.o.*.ccache-log " -E --compiler-bindir=$COMPILER_BIN "
+        expect_stat compiler_identification_failed 0
+    fi
 }

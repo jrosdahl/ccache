@@ -1,10 +1,11 @@
-// Copyright (C) 2020-2026 Ccache contributors
+// Copyright (C) 2020-2027 Ccache contributors
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #pragma once
 
 #include <ccache/argsinfo.hpp>
+#include <ccache/compiler/identification.hpp>
 #include <ccache/config.hpp>
 #include <ccache/core/manifest.hpp>
 #include <ccache/hash.hpp>
@@ -52,6 +53,12 @@ public:
 
   // The original argument list.
   util::Args orig_args;
+
+  // Which compiler we are using.
+  compiler::CompilerIdentification compiler;
+
+  // Output of compiler check commands run during compiler identification.
+  std::vector<std::string> compiler_check_output;
 
   // Files included by the preprocessor and their hashes.
   std::unordered_map<std::string, Hash::Digest> included_files;

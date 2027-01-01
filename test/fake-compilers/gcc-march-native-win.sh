@@ -11,6 +11,8 @@ COLLECT_GCC_OPTIONS='-E' ...
 COMPILER_PATH=/example
 EOF
     echo "bin/cc1"
+elif [[ "$1" = "-E" && "$2" == */compiler-probe.tmp.*.c ]]; then
+    echo "ccache_compiler_probe gcc 12 0 0"
 elif [ "$1" = "-E" ]; then
     echo preprocessed >"${args[$#-2]}"
 else

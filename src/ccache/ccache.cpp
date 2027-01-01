@@ -1571,6 +1571,24 @@ hash_common_info(const Context& ctx, const util::Args& args, Hash& hash)
   hash.hash_delimiter("cc_name");
   hash.hash(fs::path(args[0]).filename());
 
+  // The effective type affects how ccache handles compiler options, so include
+  // it in the input hash.
+  hash.hash_delimiter("cc_type");
+  hash.hash(compiler_type_to_string(ctx.config.compiler_type()));
+
+  // Keep results for different reported versions separate so that ccache can
+  // make version-dependent decisions even when the compiler_check identity
+  // matches.
+  if (ctx.compiler.version) {
+    hash.hash_delimiter("cc_identified_version");
+    hash.hash(ctx.compiler.version->major);
+    hash.hash(ctx.compiler.version->minor);
+    hash.hash(ctx.compiler.version->patch);
+  }
+  if (ctx.compiler.apple_clang) {
+    hash.hash_delimiter("cc_apple_clang");
+  }
+
   // Hash variables that may affect the compilation.
   const char* always_hash_env_vars[] = {
     // From <https://gcc.gnu.org/onlinedocs/gcc/Environment-Variables.html>
@@ -2711,16 +2729,7 @@ initialize(Context& ctx, const char* const* argv, bool invoked_as_masquerade)
 
   find_compiler(ctx, &find_non_ccache_executable, invoked_as_masquerade);
 
-  // Guess compiler after logging the config value in order to be able to
-  // display "compiler_type = auto" before overwriting the value with the
-  // guess.
-  if (ctx.config.compiler_type() == CompilerType::auto_guess) {
-    ctx.config.set_compiler_type(compiler::guess_compiler(ctx.orig_args[0]));
-  }
-  DEBUG_ASSERT(ctx.config.compiler_type() != CompilerType::auto_guess);
-
   LOG("Compiler: {}", ctx.orig_args[0]);
-  LOG("Compiler type: {}", compiler_type_to_string(ctx.config.compiler_type()));
 }
 
 static int cache_compilation(int argc, const char* const* argv);
@@ -2886,6 +2895,10 @@ cache_compilation(int argc, const char* const* argv)
       ASSERT(!ctx.orig_args.empty());
 
       ctx.orig_args.erase_with_prefix("--ccache-");
+      if (ctx.config.compiler_type() == CompilerType::auto_guess) {
+        ctx.config.set_compiler_type(
+          compiler::guess_compiler(ctx.orig_args[0]));
+      }
       add_command_prefix(ctx, ctx.orig_args, ctx.config.prefix_command());
 
       LOG("Failed; falling back to running the real compiler");
@@ -2936,16 +2949,13 @@ do_cache_compilation(Context& ctx)
 
   core::ensure_dir_exists(ctx.config.temporary_dir());
 
-  TRY_ASSIGN(auto processed_args, process_args(ctx));
-
   // VS_UNICODE_OUTPUT prevents capturing stdout/stderr, as the output is sent
-  // directly to Visual Studio.
-  if (ctx.config.compiler_type() == CompilerType::msvc) {
-    util::unsetenv("VS_UNICODE_OUTPUT");
-  }
+  // directly to Visual Studio. Unset it unconditionally since we don't know the
+  // compiler type yet, and we need it unset when probing the compiler.
+  util::unsetenv("VS_UNICODE_OUTPUT");
 
-  // These variables can change compiler options or output in ways ccache does
-  // not account for.
+  // These variables can change compiler options or output. Check them before
+  // probing since we don't know the actual compiler type yet.
   auto unsupported_env_vars = {
     "CL",
     "_CL_",
@@ -2960,6 +2970,23 @@ do_cache_compilation(Context& ctx)
       return tl::unexpected(Statistic::unsupported_environment_variable);
     }
   }
+
+  const auto guessed_type =
+    ctx.config.compiler_type() == CompilerType::auto_guess
+      ? compiler::guess_compiler(ctx.orig_args[0])
+      : ctx.config.compiler_type();
+  TRY_ASSIGN(ctx.compiler, compiler::identify(ctx, guessed_type));
+  if (ctx.config.compiler_type() != CompilerType::auto_guess) {
+    ctx.compiler.type = ctx.config.compiler_type();
+  }
+  ctx.config.set_compiler_type(ctx.compiler.type);
+  if (ctx.compiler.version) {
+    const auto& [major, minor, patch] = *ctx.compiler.version;
+    LOG("Reported compiler version: {}.{}.{}", major, minor, patch);
+  }
+  LOG("Compiler type: {}", compiler_type_to_string(ctx.config.compiler_type()));
+
+  TRY_ASSIGN(auto processed_args, process_args(ctx));
 
   if (ctx.config.depend_mode()
       && !(ctx.args_info.generating_dependencies

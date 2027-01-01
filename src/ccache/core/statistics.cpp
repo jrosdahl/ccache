@@ -96,6 +96,11 @@ const StatisticsField k_statistics_fields[] = {
   // PCH with clang-cl or icx on Windows.
   FIELD(compiler_check_failed, "Compiler check failed", FLAG_ERROR),
 
+  // The compiler identification probe failed or produced unusable output.
+  FIELD(compiler_identification_failed,
+        "Compiler identification failed",
+        FLAG_ERROR),
+
   // One of the files expected to be produced by the compiler was missing or
   // modified after compilation.
   FIELD(compiler_produced_no_output,

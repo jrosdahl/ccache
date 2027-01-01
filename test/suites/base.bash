@@ -238,9 +238,11 @@ EOF
     for variable in CL _CL_ DEPENDENCIES_OUTPUT NVCC_APPEND_FLAGS NVCC_PREPEND_FLAGS SUNPRO_DEPENDENCIES; do
         TEST "Unsupported environment variable ${variable}"
 
+        export CCACHE_TEMPDIR="$CCACHE_DIR/tmp"
         env "$variable=-DUNUSED=1" $CCACHE_COMPILE -c test1.c
         expect_stat unsupported_environment_variable 1
         expect_exists test1.o
+        expect_equal "$(find "$CCACHE_TEMPDIR" -name 'compiler-probe-*')" ""
     done
 
     # -------------------------------------------------------------------------
@@ -488,6 +490,26 @@ fi
     CCACHE_DISABLE=1 $CCACHE_COMPILE -c test1.c 2>/dev/null
     if [ -d $CCACHE_DIR ]; then
         test_failed "$CCACHE_DIR created despite CCACHE_DISABLE being set"
+    fi
+
+    if $HOST_OS_WINDOWS && command -v clang-cl >/dev/null; then
+        # ---------------------------------------------------------------------
+        TEST "MSVC response file quoting when falling back before identification"
+
+        export CCACHE_TEMPDIR="$PWD"
+        echo VALUE >source.c
+        local args=() i
+        for i in $(seq 500); do
+            args+=("-DUNUSED_$i=1234567890")
+        done
+
+        CCACHE_DISABLE=1 $CCACHE clang-cl -EP '-DVALUE="C:\\source\\file"' source.c >reference.i
+        CCACHE_DISABLE=1 $CCACHE clang-cl -EP '-DVALUE="C:\\source\\file"' "${args[@]}" source.c >disabled.i
+        expect_equal_content reference.i disabled.i
+
+        CL=-DUNUSED_CL $CCACHE clang-cl -EP '-DVALUE="C:\\source\\file"' "${args[@]}" source.c >fallback.i
+        expect_equal_content reference.i fallback.i
+        expect_stat unsupported_environment_variable 1
     fi
 
     # -------------------------------------------------------------------------
@@ -1013,7 +1035,7 @@ EOF
     $CCACHE ./compiler.sh -c test1.c
     expect_stat preprocessed_cache_hit 0
     expect_stat cache_miss 1
-    expect_content CCACHE_DISABLE.value '11' # preprocessor + compiler
+    expect_content CCACHE_DISABLE.value '111' # probe + preprocessor + compiler
 
     # -------------------------------------------------------------------------
 if ! ( $HOST_OS_WINDOWS && $COMPILER_TYPE_CLANG ) && [ -n "$COMPILER_ARGS" ] ; then
@@ -1064,6 +1086,7 @@ fi
     $CCACHE_COMPILE -c test1.c
     cat >$FAKE_GCC <<EOF
 #!/bin/sh
+if [ "\$1" = -E ]; then echo "ccache_compiler_probe gcc 12 0 0"; fi
 EOF
     chmod +x $FAKE_GCC
 
@@ -1574,6 +1597,9 @@ EOF
 
     cat >compiler.sh <<EOF
 #!/bin/sh
+case "\$2" in
+    */compiler-probe.tmp.*.c) echo "ccache_compiler_probe unknown"; exit 0 ;;
+esac
 if [ \$1 = -E ]; then
     echo preprocessed
     printf "[%s]" cpp_stderr >&2
@@ -1584,7 +1610,7 @@ fi
 EOF
     chmod +x compiler.sh
 
-    stderr=$($CCACHE ./compiler.sh -c test1.c 2>stderr)
+    stderr=$(CCACHE_COMPILERTYPE=other $CCACHE ./compiler.sh -c test1.c 2>stderr)
     expect_stat preprocessed_cache_hit 0
     expect_stat cache_miss 1
     expect_stat files_in_cache 1
@@ -1831,6 +1857,8 @@ EOF
     # -------------------------------------------------------------------------
     TEST "-march=native, GCC"
 
+    export CCACHE_COMPILERTYPE=gcc
+
     if $HOST_OS_WINDOWS; then
         compiler="$TEST_BASE_DIR/fake-compilers/gcc-march-native-win.sh"
     else
@@ -1855,6 +1883,8 @@ EOF
 
     # -------------------------------------------------------------------------
     TEST "-march=native, Clang"
+
+    export CCACHE_COMPILERTYPE=clang
 
     CC1_ARGS=one $CCACHE "$TEST_BASE_DIR/fake-compilers/clang-march-native.sh" -march=native -c test1.c
     expect_stat preprocessed_cache_hit 0
@@ -1887,20 +1917,23 @@ EOF
 
     cat >compiler.sh <<EOF
 #!/bin/sh
+case "\$2" in
+    */compiler-probe.tmp.*.c) echo "ccache_compiler_probe unknown"; exit 0 ;;
+esac
 printf "(%s)" "\$*" >>compiler.args
 [ \$1 = -E ] && echo test || echo test >test1.o
 EOF
     chmod +x compiler.sh
     backdate compiler.sh
 
-    $CCACHE ./compiler.sh -c test1.c
+    CCACHE_COMPILERTYPE=other $CCACHE ./compiler.sh -c test1.c
     expect_stat preprocessed_cache_hit 0
     expect_stat cache_miss 1
     expect_stat files_in_cache 1
     expect_content_pattern compiler.args "(-E test1.c)(-c -o test1.o test1.c)"
     rm compiler.args
 
-    $CCACHE ./compiler.sh -c test1.c
+    CCACHE_COMPILERTYPE=other $CCACHE ./compiler.sh -c test1.c
     expect_stat preprocessed_cache_hit 1
     expect_stat cache_miss 1
     expect_stat files_in_cache 1
@@ -1909,7 +1942,7 @@ EOF
 
     # Even though -Werror is not passed to the preprocessor, it should be part
     # of the hash, so we expect a cache miss:
-    $CCACHE ./compiler.sh -c -Werror -rdynamic test1.c
+    CCACHE_COMPILERTYPE=other $CCACHE ./compiler.sh -c -Werror -rdynamic test1.c
     expect_stat preprocessed_cache_hit 1
     expect_stat cache_miss 2
     expect_stat files_in_cache 2
@@ -2159,8 +2192,13 @@ EOF
 if ! $HOST_OS_WINDOWS; then
     TEST "UNCACHED_ERR_FD set when executing preprocessor and compiler"
 
+    export CCACHE_COMPILERTYPE=other
+
     cat >compiler.sh <<'EOF'
 #!/bin/sh
+case "$2" in
+    */compiler-probe.tmp.*.c) echo "ccache_compiler_probe unknown"; exit 0 ;;
+esac
 if [ "$1" = "-E" ]; then
     echo preprocessed
     printf ${N}Pu >&$UNCACHED_ERR_FD

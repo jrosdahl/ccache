@@ -1,4 +1,4 @@
-// Copyright (C) 2021-2025 Ccache contributors
+// Copyright (C) 2021-2027 Ccache contributors
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -69,8 +69,9 @@ enum class Statistic {
   modified_input_file = 83,
   unsupported_source_encoding = 84,
   local_storage_error = 85,
+  compiler_identification_failed = 86,
 
-  END = 86,
+  END = 87,
 };
 
 enum class StatisticsFormat {
