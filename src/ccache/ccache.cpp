@@ -1,4 +1,4 @@
-// Copyright (C) 2002-2026 Ccache contributors
+// Copyright (C) 2002-2027 Ccache contributors
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -6,6 +6,7 @@
 
 #include <ccache/argprocessing.hpp>
 #include <ccache/argsinfo.hpp>
+#include <ccache/compiler/check.hpp>
 #include <ccache/compiler/clang.hpp>
 #include <ccache/compiler/msvc.hpp>
 #include <ccache/compopt.hpp>
@@ -1588,38 +1589,6 @@ get_result_key_from_cpp(Context& ctx, const util::Args& args, Hash& hash)
   return hash.digest();
 }
 
-// Hash mtime or content of a file, or the output of a command, according to
-// the CCACHE_COMPILERCHECK setting.
-static tl::expected<void, Failure>
-hash_compiler(const Context& ctx,
-              Hash& hash,
-              const DirEntry& dir_entry,
-              const fs::path& path,
-              bool allow_command)
-{
-  if (ctx.config.compiler_check() == "none") {
-    // Do nothing.
-  } else if (ctx.config.compiler_check() == "mtime") {
-    hash.hash_delimiter("cc_mtime");
-    hash.hash(dir_entry.size());
-    hash.hash(util::nsec_tot(dir_entry.mtime()));
-  } else if (ctx.config.compiler_check().starts_with("string:")) {
-    hash.hash_delimiter("cc_hash");
-    hash.hash(&ctx.config.compiler_check()[7]);
-  } else if (ctx.config.compiler_check() == "content" || !allow_command) {
-    hash.hash_delimiter("cc_content");
-    hash_binary_file(ctx, hash, path);
-  } else { // command string
-    if (!hash_multicommand_output(
-          hash, ctx.config.compiler_check(), ctx.orig_args[0])) {
-      LOG("Failure running compiler check command: {}",
-          ctx.config.compiler_check());
-      return tl::unexpected(Statistic::compiler_check_failed);
-    }
-  }
-  return {};
-}
-
 // Hash the host compiler(s) invoked by nvcc.
 //
 // If `ccbin_st` and `ccbin` are set, they refer to a directory or compiler set
@@ -1656,19 +1625,19 @@ hash_nvcc_host_compiler(const Context& ctx,
         std::string path = FMT("{}/{}", ccbin, compiler);
         DirEntry de(path);
         if (de.is_regular_file()) {
-          TRY(hash_compiler(ctx, hash, de, path, false));
+          TRY(compiler::hash_compiler(ctx, hash, de, path, false));
         }
       } else {
         std::string path =
           find_non_ccache_executable(ctx, compiler, ctx.orig_args[0]);
         if (!path.empty()) {
           DirEntry de(path, DirEntry::LogOnError::yes);
-          TRY(hash_compiler(ctx, hash, de, ccbin, false));
+          TRY(compiler::hash_compiler(ctx, hash, de, ccbin, false));
         }
       }
     }
   } else {
-    TRY(hash_compiler(ctx, hash, *ccbin_st, ccbin, false));
+    TRY(compiler::hash_compiler(ctx, hash, *ccbin_st, ccbin, false));
   }
 
   return {};
@@ -1700,53 +1669,6 @@ apply_prefix_remapping(const std::vector<std::string>& maps, fs::path& path)
   }
 }
 
-#ifdef __APPLE__
-static fs::path
-find_xcode_compiler(const fs::path& compiler_name)
-{
-  // Find the real compiler binary that /usr/bin/clang(++) invokes on macOS. The
-  // /usr/bin/clang(++) executables are shims that redirect to different
-  // compilers based on DEVELOPER_DIR or xcode-select configuration.
-  //
-  // Priority order, which mimics xcrun behavior:
-  //
-  // 1. Xcode toolchain installation
-  // 2. Command Line Tools (CLT)
-  //
-  // If not found, fall back to /usr/bin/<compiler_name>.
-
-  std::optional<fs::path> developer_dir = util::getenv_path("DEVELOPER_DIR");
-  if (!developer_dir) {
-    const fs::path xcode_select_link = "/var/db/xcode_select_link";
-    if (fs::exists(xcode_select_link)) {
-      auto content = util::read_file<std::string>(xcode_select_link);
-      if (content) {
-        developer_dir = util::strip_whitespace(*content);
-      }
-    }
-  }
-
-  if (developer_dir && fs::is_directory(*developer_dir)) {
-    // Try Xcode toolchain installation
-    const fs::path xcode_compiler =
-      *developer_dir / "Toolchains/XcodeDefault.xctoolchain/usr/bin"
-      / compiler_name;
-    if (fs::is_regular_file(xcode_compiler)) {
-      return xcode_compiler;
-    }
-
-    // Try Command Line Tools (CLT) installation
-    const fs::path clt_compiler = *developer_dir / "usr/bin" / compiler_name;
-    if (fs::is_regular_file(clt_compiler)) {
-      return clt_compiler;
-    }
-  }
-
-  // Fall back to the shim itself (shouldn't normally happen).
-  return fs::path("/usr/bin") / compiler_name;
-}
-#endif
-
 // update a hash with information common for the direct and preprocessor modes.
 static tl::expected<void, Failure>
 hash_common_info(const Context& ctx, const util::Args& args, Hash& hash)
@@ -1763,17 +1685,7 @@ hash_common_info(const Context& ctx, const util::Args& args, Hash& hash)
   hash.hash_delimiter("language");
   hash.hash(ctx.args_info.actual_language);
 
-#ifdef _WIN32
-  const fs::path compiler_path = util::add_exe_suffix(args[0]);
-#elif defined(__APPLE__)
-  // Try to find the real compiler that /usr/bin/clang(++) runs.
-  const fs::path compiler_path =
-    args[0] == "/usr/bin/clang" || args[0] == "/usr/bin/clang++"
-      ? find_xcode_compiler(fs::path(args[0]).filename())
-      : fs::path(args[0]);
-#else
-  const fs::path compiler_path = args[0];
-#endif
+  const fs::path compiler_path = compiler::compiler_check_path(args[0]);
 
   DirEntry dir_entry(compiler_path, DirEntry::LogOnError::yes);
   if (!dir_entry.is_regular_file()) {
@@ -1781,7 +1693,7 @@ hash_common_info(const Context& ctx, const util::Args& args, Hash& hash)
   }
 
   // Hash information about the compiler.
-  TRY(hash_compiler(ctx, hash, dir_entry, compiler_path, true));
+  TRY(compiler::hash_compiler(ctx, hash, dir_entry, compiler_path, true));
 
   // Also hash the compiler name as some compilers use hard links and behave
   // differently depending on the real name.
@@ -2419,7 +2331,7 @@ hash_argument(const Context& ctx,
     DirEntry dir_entry(&args[i][9], DirEntry::LogOnError::yes);
     if (dir_entry.is_regular_file()) {
       hash.hash_delimiter("plugin");
-      TRY(hash_compiler(ctx, hash, dir_entry, &args[i][9], false));
+      TRY(compiler::hash_compiler(ctx, hash, dir_entry, &args[i][9], false));
       return {};
     }
   }
@@ -2429,7 +2341,7 @@ hash_argument(const Context& ctx,
     DirEntry dir_entry(args[i + 3], DirEntry::LogOnError::yes);
     if (dir_entry.is_regular_file()) {
       hash.hash_delimiter("plugin");
-      TRY(hash_compiler(ctx, hash, dir_entry, args[i + 3], false));
+      TRY(compiler::hash_compiler(ctx, hash, dir_entry, args[i + 3], false));
       i += 3;
       return {};
     }

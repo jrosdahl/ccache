@@ -1,4 +1,4 @@
-// Copyright (C) 2009-2026 Ccache contributors
+// Copyright (C) 2009-2027 Ccache contributors
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -7,17 +7,12 @@
 #include <ccache/config.hpp>
 #include <ccache/context.hpp>
 #include <ccache/core/exceptions.hpp>
-#include <ccache/execute.hpp>
-#include <ccache/util/args.hpp>
 #include <ccache/util/cpu.hpp>
 #include <ccache/util/direntry.hpp>
-#include <ccache/util/environment.hpp>
-#include <ccache/util/exec.hpp>
 #include <ccache/util/file.hpp>
 #include <ccache/util/filesystem.hpp>
 #include <ccache/util/format.hpp>
 #include <ccache/util/logging.hpp>
-#include <ccache/util/path.hpp>
 #include <ccache/util/string.hpp>
 #include <ccache/util/time.hpp>
 
@@ -30,6 +25,7 @@
 #endif
 
 #include <cctype>
+#include <cstdlib>
 #include <cstring>
 
 namespace fs = util::filesystem;
@@ -476,50 +472,6 @@ hash_binary_file(const Context& ctx, Hash& hash, const fs::path& path)
     hash.hash(util::format_base16(*result));
   }
   return result.has_value();
-}
-
-bool
-hash_command_output(Hash& hash,
-                    const std::string& command,
-                    const std::string& compiler)
-{
-  util::Args args = util::Args::from_string(command);
-#ifdef _WIN32
-  // CreateProcess does not search PATH.
-  auto full_path =
-    find_executable_in_path(args[0], util::getenv_path_list("PATH")).string();
-  if (!full_path.empty()) {
-    args[0] = full_path;
-  }
-#endif
-
-  for (size_t i = 0; i < args.size(); i++) {
-    if (args[i] == "%compiler%") {
-      args[i] = compiler;
-    }
-  }
-
-  auto result = util::exec_to_string(args);
-  if (!result) {
-    LOG("Error executing compiler check command: {}", result.error());
-    return false;
-  }
-
-  hash.hash(*result);
-  return true;
-}
-
-bool
-hash_multicommand_output(Hash& hash,
-                         const std::string& command,
-                         const std::string& compiler)
-{
-  for (const std::string& cmd : util::split_into_strings(command, ";")) {
-    if (!hash_command_output(hash, cmd, compiler)) {
-      return false;
-    }
-  }
-  return true;
 }
 
 size_t

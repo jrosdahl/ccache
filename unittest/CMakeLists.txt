@@ -3,6 +3,7 @@ set(
   main.cpp
   test_argprocessing.cpp
   test_ccache.cpp
+  test_compiler_check.cpp
   test_compiler_clang.cpp
   test_compiler_msvc.cpp
   test_compopt.cpp

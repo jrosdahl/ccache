@@ -1,5 +1,6 @@
 set(
   sources
+  check.cpp
   clang.cpp
   msvc.cpp
 )

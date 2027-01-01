@@ -1,4 +1,4 @@
-// Copyright (C) 2009-2026 Ccache contributors
+// Copyright (C) 2009-2027 Ccache contributors
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -65,15 +65,3 @@ std::optional<Hash::Digest> hash_binary_file(const Context& ctx,
 bool hash_binary_file(const Context& ctx,
                       Hash& hash,
                       const std::filesystem::path& path);
-
-// Hash the output of `command` (not executed via a shell). A "%compiler%"
-// string in `command` will be replaced with `compiler`.
-bool hash_command_output(Hash& hash,
-                         const std::string& command,
-                         const std::string& compiler);
-
-// Like `hash_command_output` but for each semicolon-separated command in
-// `command`.
-bool hash_multicommand_output(Hash& hash,
-                              const std::string& command,
-                              const std::string& compiler);
