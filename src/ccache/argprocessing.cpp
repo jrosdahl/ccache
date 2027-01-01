@@ -1,10 +1,11 @@
-// Copyright (C) 2020-2026 Ccache contributors
+// Copyright (C) 2020-2027 Ccache contributors
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "argprocessing.hpp"
 
 #include <ccache/argsinfo.hpp>
+#include <ccache/compiler/argumentfile.hpp>
 #include <ccache/compopt.hpp>
 #include <ccache/context.hpp>
 #include <ccache/core/common.hpp>
@@ -735,48 +736,11 @@ process_option_arg(const Context& ctx,
     return Statistic::called_for_preprocessing;
   }
 
-  // Handle "@file" argument.
-  if (arg.starts_with("@") || arg.starts_with("-@")) {
-    const char* argpath = arg.c_str() + 1;
-
-    if (argpath[-1] == '-') {
-      ++argpath;
-    }
-    auto file_args =
-      util::Args::from_response_file(argpath, config.response_file_format());
-    if (!file_args) {
-      LOG("Couldn't read arg file {}", argpath);
-      return Statistic::bad_compiler_arguments;
-    }
-
-    args.replace(i, *file_args);
-    i--;
-    return Statistic::none;
-  }
-
-  // Handle cuda "-optf" and "--options-file" argument.
-  if (config.compiler_type() == CompilerType::nvcc
-      && (arg == "-optf" || arg == "--options-file")) {
-    if (i == args.size() - 1) {
-      LOG("Expected argument after {}", args[i]);
-      return Statistic::bad_compiler_arguments;
-    }
-    ++i;
-
-    // Argument is a comma-separated list of files.
-    auto paths = util::split_into_strings(args[i], ",");
-    for (auto it = paths.rbegin(); it != paths.rend(); ++it) {
-      auto file_args = util::Args::from_response_file(
-        *it, util::Args::ResponseFileFormat::posix);
-      if (!file_args) {
-        LOG("Couldn't read CUDA options file {}", *it);
-        return Statistic::bad_compiler_arguments;
-      }
-
-      args.insert(i + 1, *file_args);
-    }
-
-    return Statistic::none;
+  const auto rsp_file_format = ctx.config.response_file_format();
+  const bool is_nvcc = config.compiler_type() == CompilerType::nvcc;
+  if (auto r = compiler::expand_argument_file(
+        args, i, arg, rsp_file_format, is_nvcc)) {
+    return r;
   }
 
   if (arg == "-fdump-ipa-clones") {
