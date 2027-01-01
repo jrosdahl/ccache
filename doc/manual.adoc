@@ -630,9 +630,10 @@ See also _<<Cache-specific configuration file>>_.
 +
 --
 *content*::
-    Hash the content of the compiler binary. This makes ccache very slightly
-    slower compared to *mtime*, but makes it cope better with compiler upgrades
-    during a build bootstrapping process.
+    Hash the content of the compiler binary. This makes ccache cope better with
+    compiler upgrades during a build bootstrapping process. Ccache caches the
+    compiler's content digest in the temporary directory to avoid rereading an
+    unchanged compiler on every invocation.
 *mtime*::
     Hash the compiler's mtime and size, which is fast. This is the default.
 *none*::
@@ -1601,10 +1602,10 @@ The output path specified with `-o` could not be written to.
 The compilation failed. No result stored in the cache.
 
 | Compiler check failed |
-A compiler check program specified by
-<<config_compiler_check,*compiler_check*>> (*CCACHE_COMPILERCHECK*) failed, or
-ccache could not determine the target triple when generating a precompiled
-header with clang-cl or icx on Windows.
+Ccache could not get compiler information required for the input hash. This
+includes errors hashing the compiler executable, running a command specified by
+<<config_compiler_check,*compiler_check*>> or determining the target triple
+when generating a precompiled header with clang-cl or icx on Windows.
 
 | Compiler output file missing |
 One of the files expected to be produced by the compiler was missing after

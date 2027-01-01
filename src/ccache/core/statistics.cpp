@@ -90,8 +90,9 @@ const StatisticsField k_statistics_fields[] = {
   // The compilation failed. No result stored in the cache.
   FIELD(compile_failed, "Compilation failed", FLAG_UNCACHEABLE),
 
-  // A compiler check program specified by compiler_check/CCACHE_COMPILERCHECK
-  // failed, or ccache could not determine the target triple when generating a
+  // Ccache could not get compiler information required for the input hash. This
+  // includes errors hashing the compiler executable, running a configured
+  // compiler check command or determining the target triple when generating a
   // PCH with clang-cl or icx on Windows.
   FIELD(compiler_check_failed, "Compiler check failed", FLAG_ERROR),
 

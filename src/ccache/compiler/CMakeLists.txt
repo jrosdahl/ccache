@@ -4,6 +4,7 @@ set(
   check.cpp
   clang.cpp
   identification.cpp
+  metadatacache.cpp
   msvc.cpp
 )
 

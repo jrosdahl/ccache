@@ -4,6 +4,7 @@
 
 #include "check.hpp"
 
+#include <ccache/compiler/metadatacache.hpp>
 #include <ccache/context.hpp>
 #include <ccache/execute.hpp>
 #include <ccache/hash.hpp>
@@ -144,7 +145,14 @@ hash_compiler(const Context& ctx,
   } else if (ctx.config.compiler_check().starts_with("string:")) {
     hash.hash_delimiter("cc_hash");
     hash.hash(&ctx.config.compiler_check()[7]);
-  } else if (ctx.config.compiler_check() == "content" || !allow_command) {
+  } else if (ctx.config.compiler_check() == "content") {
+    const auto digest = content_digest(ctx, dir_entry);
+    if (!digest) {
+      return tl::unexpected(core::Statistic::compiler_check_failed);
+    }
+    hash.hash_delimiter("cc_content");
+    hash.hash(*digest);
+  } else if (!allow_command) {
     hash.hash_delimiter("cc_content");
     hash_binary_file(ctx, hash, path);
   } else { // command string

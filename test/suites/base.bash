@@ -1127,24 +1127,44 @@ EOF
     # -------------------------------------------------------------------------
     TEST "CCACHE_COMPILERCHECK=content"
 
+    export CCACHE_COMPILERCHECK=content
+    export CCACHE_DEBUG=1
+    export CCACHE_TEMPDIR="$CCACHE_DIR/tmp"
+    export CCACHE_DISABLE_CACHE_MIN_AGE=1
+
     cat >compiler.sh <<EOF
 #!/bin/sh
 exec $COMPILER "\$@"
 EOF
     chmod +x compiler.sh
 
-    CCACHE_COMPILERCHECK=content $CCACHE ./compiler.sh -c test1.c
+    $CCACHE ./compiler.sh -c test1.c
     expect_stat preprocessed_cache_hit 0
     expect_stat cache_miss 1
+    local digest_locks=("$CCACHE_TEMPDIR"/compiler-digest-*.lock)
+    expect_equal "${#digest_locks[@]}" 1
+    expect_exists "${digest_locks[0]%.lock}"
+    expect_equal "$(grep -c 'Hashing compiler content:' test1.o.*.ccache-log)" 1
 
-    CCACHE_COMPILERCHECK=content $CCACHE ./compiler.sh -c test1.c
+    rm test1.o.*.ccache-log
+    $CCACHE ./compiler.sh -c test1.c
     expect_stat preprocessed_cache_hit 1
     expect_stat cache_miss 1
-    echo "# Compiler upgrade" >>compiler.sh
+    expect_not_contains test1.o.*.ccache-log "Hashing compiler content:"
 
-    CCACHE_COMPILERCHECK=content $CCACHE ./compiler.sh -c test1.c
-    expect_stat preprocessed_cache_hit 1
+    rm test1.o.*.ccache-log
+    backdate compiler.sh
+    $CCACHE ./compiler.sh -c test1.c
+    expect_stat preprocessed_cache_hit 2
+    expect_stat cache_miss 1
+    expect_equal "$(grep -c 'Hashing compiler content:' test1.o.*.ccache-log)" 1
+
+    rm test1.o.*.ccache-log
+    echo "# Compiler upgrade" >>compiler.sh
+    $CCACHE ./compiler.sh -c test1.c
+    expect_stat preprocessed_cache_hit 2
     expect_stat cache_miss 2
+    expect_equal "$(grep -c 'Hashing compiler content:' test1.o.*.ccache-log)" 1
 
     # -------------------------------------------------------------------------
     TEST "CCACHE_COMPILERCHECK=none"
