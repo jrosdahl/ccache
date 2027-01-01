@@ -5,7 +5,6 @@
 #include "testutil.hpp"
 
 #include <ccache/compiler/check.hpp>
-#include <ccache/hash.hpp>
 #include <ccache/util/file.hpp>
 #include <ccache/util/format.hpp>
 
@@ -13,122 +12,107 @@
 
 #include <sys/stat.h>
 
+#include <vector>
+
 using TestUtil::TestContext;
 
-static bool
-hco(Hash& hash, const std::string& command, const std::string& compiler)
+static std::vector<std::string>
+get_output(const std::string& command)
 {
 #ifdef _WIN32
   REQUIRE(util::write_file("command.bat", FMT("@echo off\r\n{}\r\n", command)));
-  return compiler::hash_command_output(hash, "command.bat", compiler);
+  auto outputs = compiler::get_compiler_check_output("command.bat", "not used");
 #else
   REQUIRE(util::write_file("command.sh", FMT("#!/bin/sh\n{}\n", command)));
   chmod("command.sh", 0555);
-  return compiler::hash_command_output(hash, "./command.sh", compiler);
+  auto outputs =
+    compiler::get_compiler_check_output("./command.sh", "not used");
 #endif
+  REQUIRE(outputs);
+  return *outputs;
 }
 
 TEST_SUITE_BEGIN("compiler_check");
 
-TEST_CASE("hash_command_output_simple")
+TEST_CASE("get_compiler_check_output_simple")
 {
   TestContext test_context;
 
-  Hash h1;
-  Hash h2;
-
-  CHECK(hco(h1, "echo", "not used"));
-  CHECK(hco(h2, "echo", "not used"));
-  CHECK(h1.digest() == h2.digest());
+  const auto output = get_output("echo");
+  CHECK(output == get_output("echo"));
 }
 
-TEST_CASE("hash_command_output_space_removal")
+TEST_CASE("get_compiler_check_output_space_removal")
 {
   TestContext test_context;
 
-  Hash h1;
-  Hash h2;
-
-  CHECK(hco(h1, "echo", "not used"));
-  CHECK(hco(h2, " echo ", "not used"));
-  CHECK(h1.digest() == h2.digest());
+  const auto output = get_output("echo");
+  CHECK(output == get_output(" echo "));
 }
 
-TEST_CASE("hash_command_output_hash_inequality")
+TEST_CASE("get_compiler_check_output_inequality")
 {
   TestContext test_context;
 
-  Hash h1;
-  Hash h2;
-
-  CHECK(hco(h1, "echo foo", "not used"));
-  CHECK(hco(h2, "echo bar", "not used"));
-  CHECK(h1.digest() != h2.digest());
+  const auto output = get_output("echo foo");
+  CHECK(output != get_output("echo bar"));
 }
 
-TEST_CASE("hash_command_output_compiler_substitution")
+TEST_CASE("get_compiler_check_output_compiler_substitution")
 {
   TestContext test_context;
 
-  Hash h1;
-  Hash h2;
-
-  CHECK(hco(h1, "echo foo", "not used"));
+  const auto expected = get_output("echo foo");
 #ifdef _WIN32
   REQUIRE(util::write_file("command.bat", "@echo off\r\necho foo\r\n"));
-  CHECK(compiler::hash_command_output(h2, "%compiler%", "command.bat"));
+  const auto output =
+    compiler::get_compiler_check_output("%compiler%", "command.bat");
 #else
-  CHECK(compiler::hash_command_output(h2, "%compiler% foo", "echo"));
+  const auto output =
+    compiler::get_compiler_check_output("%compiler% foo", "echo");
 #endif
-  CHECK(h1.digest() == h2.digest());
+  REQUIRE(output);
+  CHECK(*output == expected);
 }
 
-TEST_CASE("hash_command_output_stdout_versus_stderr")
+TEST_CASE("get_compiler_check_output_stdout_versus_stderr")
 {
   TestContext test_context;
-
-  Hash h1;
-  Hash h2;
 
 #ifdef _WIN32
   REQUIRE(util::write_file("stderr.bat", "@echo off\r\necho foo>&2\r\n"));
-  CHECK(hco(h1, "echo foo", "not used"));
-  CHECK(hco(h2, "stderr.bat", "not used"));
+  const auto output = get_output("echo foo");
+  CHECK(output == get_output("stderr.bat"));
 #else
-  CHECK(hco(h1, "echo foo", "not used"));
-  CHECK(hco(h2, "echo foo >&2", "not used"));
+  const auto output = get_output("echo foo");
+  CHECK(output == get_output("echo foo >&2"));
 #endif
-  CHECK(h1.digest() == h2.digest());
 }
 
-TEST_CASE("hash_multicommand_output")
+TEST_CASE("get_compiler_check_output_multiple_commands")
 {
   TestContext test_context;
-
-  Hash h1;
-  Hash h2;
 
 #ifdef _WIN32
-  h2.hash("foo\r\nbar\r\n");
   REQUIRE(util::write_file("foo.bat", "@echo off\r\necho foo\r\n"));
   REQUIRE(util::write_file("bar.bat", "@echo off\r\necho bar\r\n"));
-  CHECK(compiler::hash_multicommand_output(h1, "foo.bat; bar.bat", "not used"));
+  const auto output =
+    compiler::get_compiler_check_output("foo.bat; bar.bat", "not used");
+  const std::vector<std::string> expected = {"foo\r\n", "bar\r\n"};
 #else
-  h2.hash("foo\nbar\n");
-  CHECK(
-    compiler::hash_multicommand_output(h1, "echo foo; echo bar", "not used"));
-  CHECK(h1.digest() == h2.digest());
+  const auto output =
+    compiler::get_compiler_check_output("echo foo; echo bar", "not used");
+  const std::vector<std::string> expected = {"foo\n", "bar\n"};
 #endif
+  REQUIRE(output);
+  CHECK(*output == expected);
 }
 
-TEST_CASE("hash_multicommand_output_error_handling")
+TEST_CASE("get_compiler_check_output_error_handling")
 {
   TestContext test_context;
 
-  Hash h1;
-  Hash h2;
-
-  CHECK(!compiler::hash_multicommand_output(h2, "false; true", "not used"));
+  CHECK(!compiler::get_compiler_check_output("false; true", "not used"));
 }
 
 TEST_SUITE_END();

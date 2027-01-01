@@ -88,12 +88,13 @@ compiler_check_path(const fs::path& invocation_path)
 #endif
 }
 
-bool
-hash_command_output(Hash& hash,
-                    const std::string& command,
-                    const std::string& compiler)
+static tl::expected<std::string, std::string>
+get_command_output(const std::string& command, const std::string& compiler)
 {
   util::Args args = util::Args::from_string(command);
+  if (args.empty()) {
+    return tl::unexpected("Empty compiler check command");
+  }
 #ifdef _WIN32
   // CreateProcess does not search PATH.
   auto full_path =
@@ -109,27 +110,22 @@ hash_command_output(Hash& hash,
     }
   }
 
-  auto result = util::exec_to_string(args);
-  if (!result) {
-    LOG("Error executing compiler check command: {}", result.error());
-    return false;
-  }
-
-  hash.hash(*result);
-  return true;
+  return util::exec_to_string(args);
 }
 
-bool
-hash_multicommand_output(Hash& hash,
-                         const std::string& command,
-                         const std::string& compiler)
+tl::expected<std::vector<std::string>, std::string>
+get_compiler_check_output(const std::string& command,
+                          const std::string& compiler)
 {
-  for (const std::string& cmd : util::split_into_strings(command, ";")) {
-    if (!hash_command_output(hash, cmd, compiler)) {
-      return false;
+  std::vector<std::string> outputs;
+  for (const auto& cmd : util::split_into_strings(command, ";")) {
+    auto output = get_command_output(cmd, compiler);
+    if (!output) {
+      return tl::unexpected(output.error());
     }
+    outputs.push_back(std::move(*output));
   }
-  return true;
+  return outputs;
 }
 
 tl::expected<void, core::Statistic>
@@ -152,11 +148,16 @@ hash_compiler(const Context& ctx,
     hash.hash_delimiter("cc_content");
     hash_binary_file(ctx, hash, path);
   } else { // command string
-    if (!hash_multicommand_output(
-          hash, ctx.config.compiler_check(), ctx.orig_args[0])) {
+    const auto outputs =
+      get_compiler_check_output(ctx.config.compiler_check(), ctx.orig_args[0]);
+    if (!outputs) {
+      LOG("Error executing compiler check command: {}", outputs.error());
       LOG("Failure running compiler check command: {}",
           ctx.config.compiler_check());
       return tl::unexpected(core::Statistic::compiler_check_failed);
+    }
+    for (const auto& output : *outputs) {
+      hash.hash(output);
     }
   }
   return {};

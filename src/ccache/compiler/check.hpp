@@ -9,6 +9,7 @@
 
 #include <filesystem>
 #include <string>
+#include <vector>
 
 class Context;
 class Hash;
@@ -31,16 +32,9 @@ hash_compiler(const Context& ctx,
               const std::filesystem::path& path,
               bool allow_command);
 
-// Hash the output of `command` (not executed via a shell). A "%compiler%"
-// string in `command` will be replaced with `compiler`.
-bool hash_command_output(Hash& hash,
-                         const std::string& command,
-                         const std::string& compiler);
-
-// Like `hash_command_output` but for each semicolon-separated command in
-// `command`.
-bool hash_multicommand_output(Hash& hash,
-                              const std::string& command,
-                              const std::string& compiler);
+// Run semicolon-separated commands, substituting %compiler% in each command.
+tl::expected<std::vector<std::string>, std::string>
+get_compiler_check_output(const std::string& command,
+                          const std::string& compiler);
 
 } // namespace compiler
