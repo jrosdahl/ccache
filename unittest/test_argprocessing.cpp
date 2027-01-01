@@ -530,19 +530,23 @@ TEST_CASE("options_not_to_be_passed_to_the_preprocessor")
 TEST_CASE("cuda_option_file")
 {
   TestContext test_context;
-  Context ctx;
-  ctx.config.set_compiler_type(CompilerType::nvcc);
-  ctx.orig_args = Args::from_string("nvcc -optf foo.optf,bar.optf");
   REQUIRE(util::write_file("foo.c", ""));
   REQUIRE(util::write_file("foo.optf", "-c foo.c -g -Wall -o"));
   REQUIRE(util::write_file("bar.optf", "out -DX"));
 
-  const auto result = process_args(ctx);
+  for (const auto* option :
+       {"-optf ", "-optf=", "--options-file ", "--options-file="}) {
+    CAPTURE(option);
+    Context ctx;
+    ctx.config.set_compiler_type(CompilerType::nvcc);
+    ctx.orig_args = Args::from_string(FMT("nvcc {}foo.optf,bar.optf", option));
 
-  CHECK(result);
-  CHECK(result->preprocessor_args.to_string() == "nvcc -g -Wall -DX");
-  CHECK(result->extra_args_to_hash.to_string() == "");
-  CHECK(result->compiler_args.to_string() == "nvcc -g -Wall -DX -c");
+    const auto result = process_args(ctx);
+    REQUIRE(result);
+    CHECK(result->preprocessor_args.to_string() == "nvcc -g -Wall -DX");
+    CHECK(result->extra_args_to_hash.to_string() == "");
+    CHECK(result->compiler_args.to_string() == "nvcc -g -Wall -DX -c");
+  }
 }
 
 TEST_CASE("nvcc_warning_flags_short")

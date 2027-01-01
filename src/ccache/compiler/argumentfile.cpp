@@ -50,15 +50,22 @@ expand_argument_file(util::Args& args,
     return core::Statistic::none;
   }
 
-  if (allow_nvcc_options_file && (arg == "-optf" || arg == "--options-file")) {
-    if (i == args.size() - 1) {
-      LOG("Expected argument after {}", args[i]);
-      return core::Statistic::bad_compiler_arguments;
+  if (allow_nvcc_options_file) {
+    const auto [option, value] = util::split_once_into_views(arg, '=');
+    if (option != "-optf" && option != "--options-file") {
+      return std::nullopt;
     }
-    ++i;
+    if (!value) {
+      if (i == args.size() - 1) {
+        LOG("Expected argument after {}", args[i]);
+        return core::Statistic::bad_compiler_arguments;
+      }
+      ++i;
+    }
 
     util::Args expanded_args;
-    for (const auto& path : util::split_into_strings(args[i], ",")) {
+    for (const auto& path :
+         util::split_into_strings(value.value_or(args[i]), ",")) {
       auto file_args =
         read_argument_file(path, util::Args::ResponseFileFormat::posix);
       if (!file_args) {

@@ -131,25 +131,27 @@ SUITE_nvcc_direct() {
     $REAL_NVCC $nvcc_opts_cpp -optf test2.optf -o reference_test2.o test_cpp.cu
     expect_different_content reference_test1.o reference_test2.o
 
-    $ccache_nvcc_cpp -optf test1.optf test_cpp.cu
+    cp test1.optf options.optf
+    $ccache_nvcc_cpp -optf options.optf test_cpp.cu
     expect_stat direct_cache_hit 0
     expect_stat cache_miss 1
     expect_stat files_in_cache 2
     expect_equal_object_files reference_test1.o test_cpp.o
 
-    $ccache_nvcc_cpp -optf test1.optf test_cpp.cu
+    $ccache_nvcc_cpp -optf=options.optf test_cpp.cu
     expect_stat direct_cache_hit 1
     expect_stat cache_miss 1
     expect_stat files_in_cache 2
     expect_equal_object_files reference_test1.o test_cpp.o
 
-    $ccache_nvcc_cpp -optf test2.optf test_cpp.cu
+    cp test2.optf options.optf
+    $ccache_nvcc_cpp -optf=options.optf test_cpp.cu
     expect_stat direct_cache_hit 1
     expect_stat cache_miss 2
     expect_stat files_in_cache 4
     expect_equal_object_files reference_test2.o test_cpp.o
 
-    $ccache_nvcc_cpp -optf test2.optf test_cpp.cu
+    $ccache_nvcc_cpp --options-file=options.optf test_cpp.cu
     expect_stat direct_cache_hit 2
     expect_stat cache_miss 2
     expect_stat files_in_cache 4
