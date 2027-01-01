@@ -1654,7 +1654,8 @@ Code like the assembler `.incbin` directive was found. This is not supported
 by ccache.
 
 | Unsupported compiler option |
-A compiler option not supported by ccache was found.
+A compiler option not supported by ccache was found, or an argument file (such
+as a response file) was not a regular file.
 
 | Unsupported environment variable |
 An environment variable not supported by ccache was set.

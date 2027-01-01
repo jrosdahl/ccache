@@ -1,4 +1,4 @@
-// Copyright (C) 2021-2026 Ccache contributors
+// Copyright (C) 2021-2027 Ccache contributors
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -232,7 +232,8 @@ const StatisticsField k_statistics_fields[] = {
   FIELD(
     unsupported_code_directive, "Unsupported code directive", FLAG_UNCACHEABLE),
 
-  // A compiler option not supported by ccache was found.
+  // A compiler option not supported by ccache was found, or an argument file
+  // was not a regular file.
   FIELD(unsupported_compiler_option,
         "Unsupported compiler option",
         FLAG_UNCACHEABLE),

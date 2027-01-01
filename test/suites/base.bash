@@ -184,6 +184,21 @@ base_tests() {
     $CCACHE_COMPILE -E -c test1.c >/dev/null 2>&1
     expect_stat called_for_preprocessing 1
 
+    if $HOST_OS_LINUX && $COMPILER_TYPE_CLANG; then
+        # ---------------------------------------------------------------------
+        TEST "Streamed response files bypass caching"
+
+        cat >test1.c <<'EOF'
+#if VAL != 5
+#  error Missing response file argument
+#endif
+int x;
+EOF
+        printf '%s\n' '-DVAL=5' | $CCACHE_COMPILE @/dev/stdin -E test1.c >preprocessed.i
+        expect_contains preprocessed.i "int x;"
+        expect_stat unsupported_compiler_option 1
+    fi
+
     # -------------------------------------------------------------------------
     TEST "Multiple source files"
 
