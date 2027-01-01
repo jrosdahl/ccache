@@ -163,35 +163,6 @@ should_disable_ccache_for_input_file(const fs::path& path)
   return content && content->find(k_ccache_disable_token) != std::string::npos;
 }
 
-static void
-add_prefix(const Context& ctx,
-           util::Args& args,
-           const std::string& prefix_command)
-{
-  if (prefix_command.empty()) {
-    return;
-  }
-
-  util::Args prefixes;
-  for (const auto& prefix : util::split_into_strings(prefix_command, " ")) {
-    prefixes.push_back(prefix);
-  }
-
-  if (!prefixes.empty() && !util::is_full_path(prefixes[0])) {
-    std::string path =
-      find_non_ccache_executable(ctx, prefixes[0], ctx.orig_args[0]);
-    if (path.empty()) {
-      throw core::Fatal(FMT("{}: {}", prefixes[0], strerror(errno)));
-    }
-    prefixes[0] = path;
-  }
-
-  LOG("Using command-line prefix {}", prefix_command);
-  for (size_t i = prefixes.size(); i != 0; i--) {
-    args.push_front(prefixes[i - 1]);
-  }
-}
-
 static std::string
 prepare_debug_path(const fs::path& cwd,
                    const fs::path& debug_dir,
@@ -1546,7 +1517,7 @@ get_result_key_from_cpp(Context& ctx, const util::Args& args, Hash& hash)
     cpp_args.push_back(
       FMT("{}{}", ctx.args_info.input_file_prefix, ctx.args_info.input_file));
 
-    add_prefix(ctx, cpp_args, ctx.config.prefix_command_cpp());
+    add_command_prefix(ctx, cpp_args, ctx.config.prefix_command_cpp());
     LOG("Running preprocessor");
     auto result = do_execute(ctx, cpp_args);
 
@@ -3015,7 +2986,7 @@ cache_compilation(int argc, const char* const* argv)
       ASSERT(!ctx.orig_args.empty());
 
       ctx.orig_args.erase_with_prefix("--ccache-");
-      add_prefix(ctx, ctx.orig_args, ctx.config.prefix_command());
+      add_command_prefix(ctx, ctx.orig_args, ctx.config.prefix_command());
 
       LOG("Failed; falling back to running the real compiler");
 
@@ -3290,7 +3261,8 @@ do_cache_compilation(Context& ctx)
     return tl::unexpected(Statistic::cache_miss);
   }
 
-  add_prefix(ctx, processed_args.compiler_args, ctx.config.prefix_command());
+  add_command_prefix(
+    ctx, processed_args.compiler_args, ctx.config.prefix_command());
 
   // In depend_mode, extend the direct hash.
   Hash* depend_mode_hash = ctx.config.depend_mode() ? &direct_hash : nullptr;

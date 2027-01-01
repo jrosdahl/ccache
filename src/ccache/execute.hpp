@@ -16,6 +16,10 @@
 
 class Context;
 
+void add_command_prefix(const Context& ctx,
+                        util::Args& args,
+                        const std::string& prefix_command);
+
 int execute(Context& ctx,
             const char* const* argv,
             util::Fd&& fd_out,

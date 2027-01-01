@@ -56,6 +56,35 @@
 
 namespace fs = util::filesystem;
 
+void
+add_command_prefix(const Context& ctx,
+                   util::Args& args,
+                   const std::string& prefix_command)
+{
+  if (prefix_command.empty()) {
+    return;
+  }
+
+  util::Args prefixes;
+  for (const auto& prefix : util::split_into_strings(prefix_command, " ")) {
+    prefixes.push_back(prefix);
+  }
+
+  if (!prefixes.empty() && !util::is_full_path(prefixes[0])) {
+    std::string path =
+      find_non_ccache_executable(ctx, prefixes[0], ctx.orig_args[0]);
+    if (path.empty()) {
+      throw core::Fatal(FMT("{}: {}", prefixes[0], strerror(errno)));
+    }
+    prefixes[0] = path;
+  }
+
+  LOG("Using command-line prefix {}", prefix_command);
+  for (size_t i = prefixes.size(); i != 0; i--) {
+    args.push_front(prefixes[i - 1]);
+  }
+}
+
 #ifdef _WIN32
 
 static std::optional<int>
