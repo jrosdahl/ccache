@@ -2944,19 +2944,20 @@ do_cache_compilation(Context& ctx)
     util::unsetenv("VS_UNICODE_OUTPUT");
   }
 
-  for (const auto& name : {"DEPENDENCIES_OUTPUT", "SUNPRO_DEPENDENCIES"}) {
+  // These variables can change compiler options or output in ways ccache does
+  // not account for.
+  auto unsupported_env_vars = {
+    "CL",
+    "_CL_",
+    "DEPENDENCIES_OUTPUT",
+    "NVCC_APPEND_FLAGS",
+    "NVCC_PREPEND_FLAGS",
+    "SUNPRO_DEPENDENCIES",
+  };
+  for (const auto& name : unsupported_env_vars) {
     if (getenv(name)) {
       LOG("Unsupported environment variable: {}", name);
       return tl::unexpected(Statistic::unsupported_environment_variable);
-    }
-  }
-
-  if (ctx.config.is_compiler_group_msvc()) {
-    for (const auto& name : {"CL", "_CL_"}) {
-      if (getenv(name)) {
-        LOG("Unsupported environment variable: {}", name);
-        return tl::unexpected(Statistic::unsupported_environment_variable);
-      }
     }
   }
 

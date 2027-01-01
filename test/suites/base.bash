@@ -235,11 +235,10 @@ EOF
     expect_stat unsupported_compiler_option 1
 
     # -------------------------------------------------------------------------
-    for variable in DEPENDENCIES_OUTPUT SUNPRO_DEPENDENCIES; do
+    for variable in CL _CL_ DEPENDENCIES_OUTPUT NVCC_APPEND_FLAGS NVCC_PREPEND_FLAGS SUNPRO_DEPENDENCIES; do
         TEST "Unsupported environment variable ${variable}"
 
-        eval "export ${variable}=1"
-        $CCACHE_COMPILE -c test1.c
+        env "$variable=-DUNUSED=1" $CCACHE_COMPILE -c test1.c
         expect_stat unsupported_environment_variable 1
         expect_exists test1.o
     done

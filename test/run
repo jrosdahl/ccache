@@ -483,8 +483,12 @@ reset_environment() {
         fi
     done < <(compgen -e)
 
+    unset CL
+    unset _CL_
     unset DEPENDENCIES_OUTPUT
     unset GCC_COLORS
+    unset NVCC_APPEND_FLAGS
+    unset NVCC_PREPEND_FLAGS
     unset SUNPRO_DEPENDENCIES
     unset TERM
     unset XDG_CACHE_HOME
